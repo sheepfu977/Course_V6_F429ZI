@@ -1,0 +1,8 @@
+/build_F429ZI/
+/work/
+/report/
+/任务书/
+*.exe
+*.o
+*.mcuvproj
+*.log
