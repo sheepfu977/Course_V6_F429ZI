@@ -5,7 +5,7 @@
 static void measure(uint32_t edges, uint16_t adc, uint32_t ms, uint32_t hz, int range)
 {
     uint32_t start = UINT32_MAX-2U; // test across rollover
-    meter_tick(start,adc,1);
+    for (unsigned i=0;i<TEST_HZ;i++) meter_tick(start,adc,1);
     for (unsigned i=0;i<TEST_HZ*40/1000;i++) meter_tick(start,adc,0);
     assert(!frequency_hz && !range_id && !pulse_count);
     meter_tick(start,adc,0);
