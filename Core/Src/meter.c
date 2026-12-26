@@ -14,6 +14,10 @@ static uint32_t start, ticks;  // 窗口起点的 TIM2 读数，已过的 TIM1 �
 #ifdef STM32F429xx
 static void counter_init(void)
 {
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN;
+    RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
+    (void)RCC->APB1ENR;  // 读回时钟寄存器，再访问外设。
+
     // D13 / PA5：AF1，TIM2_CH1 输入，内部下拉防止悬空计数。
     GPIOA->AFR[0] = (GPIOA->AFR[0] & ~(15U << 20)) | (1U << 20);
     GPIOA->PUPDR = (GPIOA->PUPDR & ~(3U << 10)) | (2U << 10);
@@ -23,6 +27,11 @@ static void counter_init(void)
     TIM2->CCER = TIM_CCER_CC1E;      // 上升沿
     TIM2->SMCR = (5U << 4) | 7U;    // TS=101 TI1FP1，SMS=111 外部时钟模式 1
     TIM2->CR1 = TIM_CR1_CEN;
+}
+
+static uint32_t read_count(void)
+{
+    return TIM2->CNT;
 }
 #endif
 
@@ -47,6 +56,10 @@ static void test_signal_start(uint32_t hz)
 
 static void timer_init(void)
 {
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOEEN;
+    RCC->APB2ENR |= RCC_APB2ENR_TIM1EN;
+    (void)RCC->APB2ENR;
+
     // D6 / PE9：AF1，TIM1_CH1 自测输出。复位后 HSI 和 APB 均为 16 MHz。
     GPIOE->AFR[1] = (GPIOE->AFR[1] & ~(15U << 4)) | (1U << 4);
     GPIOE->MODER = (GPIOE->MODER & ~(3U << 18)) | (2U << 18);
@@ -73,6 +86,10 @@ static void calculate_frequency(uint32_t count)
 #ifdef STM32F429xx
 static void pot_init(void)
 {
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN;  // PA3 与计数输入 PA5 共用 GPIOA。
+    RCC->APB2ENR |= RCC_APB2ENR_ADC1EN;
+    (void)RCC->APB2ENR;
+
     // A0 / PA3：电位器中间脚，ADC1 通道 3，12 位单次转换。
     GPIOA->MODER |= 3U << 6;
     ADC1->SMPR2 = 7U << 9;           // 480 个 ADC 时钟，适合电位器
@@ -118,6 +135,9 @@ static void display_range(uint32_t range)
 
 static void led_init(void)
 {
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOBEN;
+    (void)RCC->AHB1ENR;
+
     GPIOB->MODER = (GPIOB->MODER & ~((3U<<0)|(3U<<14)|(3U<<28))) |
                    (1U<<0) | (1U<<14) | (1U<<28);
     display_range(0);
@@ -128,9 +148,17 @@ static void led_init(void)
 #ifdef STM32F429xx
 static void button_init(void)
 {
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOCEN;
+    (void)RCC->AHB1ENR;
+
     // PC13 下拉，按下时为高电平。
     GPIOC->MODER &= ~(3U << 26);
     GPIOC->PUPDR = (GPIOC->PUPDR & ~(3U << 26)) | (2U << 26);
+}
+
+static int button_pressed(void)
+{
+    return (GPIOC->IDR & (1U << 13)) != 0;
 }
 #endif
 
@@ -190,12 +218,6 @@ void meter_tick(uint32_t count, uint16_t adc, int pressed)
 #ifdef STM32F429xx
 void meter_init(void)
 {
-    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN | RCC_AHB1ENR_GPIOBEN |
-                    RCC_AHB1ENR_GPIOCEN | RCC_AHB1ENR_GPIOEEN;
-    RCC->APB2ENR |= RCC_APB2ENR_ADC1EN | RCC_APB2ENR_TIM1EN;
-    RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
-    (void)RCC->APB1ENR;
-
     led_init();
     button_init();
     pot_init();
@@ -207,8 +229,8 @@ void meter_init(void)
 void TIM1_UP_TIM10_IRQHandler(void)
 {
     TIM1->SR = 0;
-    uint32_t count = TIM2->CNT;
-    int pressed = (GPIOC->IDR & (1U << 13)) != 0;
+    uint32_t count = read_count();
+    int pressed = button_pressed();
     adc_raw = read_pot();
     uint32_t previous_hz = test_hz;
     meter_tick(count, adc_raw, pressed);

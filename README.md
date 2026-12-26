@@ -86,18 +86,20 @@ gcc -ICore/Inc Core/Src/meter.c tests/window_trace.c -o trace
 
 ## 5　代码结构与算法
 
-- [main.c](Core/Src/main.c) 调用 meter_init()，随后进入主循环。
-- [meter.c](Core/Src/meter.c) 按任务书顺序分为六节。TIM1 更新中断读取输入，调用 meter_tick()，再更新测试信号和 LED。
+- [main.c](Core/Src/main.c) 调用 `meter_init()`，随后进入主循环。
+- [meter.c](Core/Src/meter.c) 按任务书分为六节。各模块自行开启外设时钟、配置引脚并启动外设。`meter_init()` 依次初始化 LED、按键、ADC1、TIM2，最后启动 TIM1 和更新中断。
 - [meter.h](Core/Inc/meter.h) 声明接口和 MCUViewer 变量，并定义测试频率、窗口时长与分档阈值。
 
-| 任务 | 在 meter.c 中查找 | 作用 |
-|---|---|---|
-| 1 | counter_init | TIM2 在 PA5 数上升沿 |
-| 2 | test_signal_start、window_elapsed | TIM1 定时，达到指定周期数时结束窗口 |
-| 3 | calculate_frequency | 计数差乘 1000，再除以窗口毫秒数 |
-| 4 | read_pot、select_window | 根据 PA3 的 ADC 值选择下一窗口 |
-| 5 | select_range、display_range | 按实测频率选择灯色 |
-| 6 | handle_button、reset_measurement | B1 长按清零，短按切换测试频率 |
+| 任务 | 外设初始化 | 运行函数 | 作用 |
+|---|---|---|---|
+| 1 | `counter_init` | `read_count` | 开启 GPIOA 和 TIM2，在 PA5 统计上升沿 |
+| 2 | `timer_init`、`test_signal_start` | `window_elapsed` | 开启 GPIOE 和 TIM1，在 PE9 输出方波，用更新中断计时 |
+| 3 | 复用 TIM2 读数和 TIM1 窗口 | `calculate_frequency` | 计数差乘 1000，再除以窗口毫秒数 |
+| 4 | `pot_init` | `read_pot`、`select_window` | 开启 GPIOA 和 ADC1，根据 PA3 的电压选择下一窗口 |
+| 5 | `led_init` | `select_range`、`display_range` | 开启 GPIOB，按实测频率控制 PB0、PB7、PB14 |
+| 6 | `button_init` | `button_pressed`、`handle_button`、`reset_measurement` | 开启 GPIOC，读取 PC13，长按清零，短按切换测试频率 |
+
+PA3 和 PA5 共用 GPIOA。两个模块都通过 `|=` 打开端口时钟，各自只改本引脚的配置。TIM1 更新中断先读取 TIM2 的计数快照，再读取按键和电位器，调用 `meter_tick()` 后更新测试信号和 LED。
 
 ## 6　已做的检查
 
